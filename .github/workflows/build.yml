@@ -1,0 +1,61 @@
+name: APK derle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+
+      - name: APK derle
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle :app:assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
+
+      - name: Hata kaydını yayınla
+        if: failure()
+        shell: bash
+        run: |
+          tail -n 250 build.log > /tmp/build-log.txt || echo "log yok" > /tmp/build-log.txt
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git checkout --orphan buildlog
+          git rm -rf . --quiet || true
+          cp /tmp/build-log.txt build-log.txt
+          git add build-log.txt
+          git commit -m "Derleme kaydı" --quiet
+          git push -f origin buildlog
+
+      - name: APK adını düzenle
+        run: cp app/build/outputs/apk/release/app-release.apk Indirici.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Indirici-apk
+          path: Indirici.apk
+
+      - name: Sürüm olarak yayınla
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: İndirici v1.0.${{ github.run_number }}
+          body: "İndirici APK — Gökhan Ergün tarafından yapılmıştır."
+          files: Indirici.apk
+          make_latest: true
